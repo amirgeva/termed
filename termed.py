@@ -398,6 +398,8 @@ class Application(Screen):
                     self._completion_list.add_item(name)
             else:
                 self._completion_list.add_item(name)
+        if not self._completion_list.get_items():
+            self.close_suggestions()
 
     def goto_definition(self):
         doc: Document = self.focus.get_doc()
@@ -444,11 +446,12 @@ class Application(Screen):
 
     def handle_suggestions(self, msg):
         logger.logwrite(json.dumps(msg, indent=4, sort_keys=True))
-        if 'result' in msg and 'items' in msg['result']:
-            # self._completion_list = ListWidget(Window(Rect(x, y + 1, 30, 5)))
-            self._completion_list = ListWidget(Window(self.tip_rect()))
-            self._completion_list.listen('enter', self._use_suggestion)
-            items = msg['result']['items']
+        result = msg.get('result')
+        if not result:
+            self.close_suggestions()
+            return
+        if 'items' in result:
+            items = result['items']
             self._completion_items = defaultdict(list)
             scored_names = []
             for item in items:
@@ -459,12 +462,13 @@ class Application(Screen):
                     c = CompletionItem(name, signature, score)
                     self._completion_items[name].append(c)
                     scored_names.append((score, name))
-            if len(self._completion_items) == 0:
-                self._completion_items = defaultdict(list)
-            else:
-                names = [pair[1] for pair in sorted(scored_names, key=lambda pair: pair[0], reverse=True)]
-                for name in names:
-                    self._completion_list.add_item(name)
+            if not scored_names:
+                self.close_suggestions()
+                return
+            self._completion_list = ListWidget(Window(self.tip_rect()))
+            self._completion_list.listen('enter', self._use_suggestion)
+            for _, name in sorted(scored_names, key=lambda pair: pair[0], reverse=True):
+                self._completion_list.add_item(name)
 
     def _use_suggestion(self):
         if self._completion_list is None:
